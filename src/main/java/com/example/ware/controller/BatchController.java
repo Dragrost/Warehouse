@@ -1,45 +1,52 @@
 package com.example.ware.controller;
 
-import com.example.ware.dto.BatchResponse;
 import com.example.ware.dto.CreateBatchRequest;
-import com.example.ware.repository.InMemoryBatchRepositoryImpl;
+import com.example.ware.model.Batch;
+import com.example.ware.service.WarehouseService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
-@RequestMapping("/api")
+@RequestMapping("/batches")
 public class BatchController {
 
-    private InMemoryBatchRepositoryImpl repository;
+    private final WarehouseService warehouseService;
 
-    /** POST /api/items, тело: {"productName": "...", "quantity": 100} */
-    @PostMapping("/batches")
-    public BatchResponse addBatch(@RequestBody CreateBatchRequest request) {
-        return repository.addBatch(request);
+    public BatchController(WarehouseService warehouseService) {
+        this.warehouseService = warehouseService;
     }
 
-    /** DELETE /api/items/1 */
-    @DeleteMapping("/items/{id}")
-    public void removeItem(@PathVariable long id) {
-        auction.removeItem(id);
+    /** POST /batches, тело: {"productName": "...", "quantity": 100} -> 201 + созданная партия */
+    @PostMapping
+    public ResponseEntity<Batch> addBatch(@RequestBody CreateBatchRequest request) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(warehouseService.createBatch(request));
     }
 
-    /** GET /api/items */
-    @GetMapping("/items")
-    public List<Item> listItems() {
-        return auction.listItems();
+    /** GET /batches/{id} -> 200 + партия */
+    @GetMapping("/{id}")
+    public ResponseEntity<Batch> getBatch(@PathVariable long id) {
+        return ResponseEntity.status(HttpStatus.OK).body(warehouseService.getBatch(id));
     }
 
-    /** GET /api/items/1/bids */
-    @GetMapping("/items/{id}/bids")
-    public List<Bid> listBids(@PathVariable long id) {
-        return auction.listBids(id);
+    /** GET /batches?productName=... -> 200 + список активных партий */
+    @GetMapping
+    public List<Batch> listBatches(@RequestParam(required = false) String productName) {
+        return warehouseService.listActiveBatches(productName);
     }
 
-    /** POST /api/items/1/bids, тело: {"bidder": "Иван", "amount": 1500} */
-    @PostMapping("/items/{id}/bids")
-    public Bid addBid(@PathVariable long id, @RequestBody NewBid request) {
-        return auction.addBid(id, request.bidder(), request.amount());
+    /** POST /batches/{id}/sell?quantity=5 -> 200 (списано) или 409 */
+    @PostMapping("/{id}/sell")
+    public Batch sell(@PathVariable long id, @RequestParam int quantity) {
+        return warehouseService.sell(id, quantity);
+    }
+
+    /** POST /batches/expire-check -> 200 + сколько списано */
+    @PostMapping("/expire-check")
+    public Map<String, Integer> expireCheck() {
+        return Map.of("expired", warehouseService.expireOutdated());
     }
 }
